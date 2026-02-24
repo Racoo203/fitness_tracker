@@ -1,0 +1,123 @@
+import flet as ft
+from datetime import datetime
+
+class HomeDashboard(ft.Column):
+    def __init__(self, user_controller, log_controller):
+        super().__init__()
+        self.user_controller = user_controller
+        self.log_controller = log_controller
+        
+        self.expand = True
+        self.scroll = ft.ScrollMode.AUTO
+        self.spacing = 20
+
+        # --- Dynamic UI Components ---
+        # Calories
+        self.kcal_ring = ft.ProgressRing(value=0, stroke_width=12, width=120, height=120, color=ft.colors.BLUE_500, bgcolor=ft.colors.BLUE_100)
+        self.kcal_eaten_text = ft.Text("0", size=22, weight=ft.FontWeight.BOLD)
+        self.kcal_goal_text = ft.Text("/ 0 kcal", size=12, color=ft.colors.GREY_400)
+        
+        # Fasting
+        self.fasting_title = ft.Text("Fasting Window", weight=ft.FontWeight.BOLD)
+        self.fasting_times = ft.Text("Starts: -- | Ends: --", size=12)
+        
+        # Macros
+        self.protein_bar = ft.ProgressBar(value=0, color=ft.colors.RED_400, bgcolor=ft.colors.with_opacity(0.2, ft.colors.RED_400))
+        self.protein_text = ft.Text("0g / 0g", size=12, color=ft.colors.GREY_400)
+        
+        self.carbs_bar = ft.ProgressBar(value=0, color=ft.colors.ORANGE_400, bgcolor=ft.colors.with_opacity(0.2, ft.colors.ORANGE_400))
+        self.carbs_text = ft.Text("0g / 0g", size=12, color=ft.colors.GREY_400)
+        
+        self.fats_bar = ft.ProgressBar(value=0, color=ft.colors.YELLOW_600, bgcolor=ft.colors.with_opacity(0.2, ft.colors.YELLOW_600))
+        self.fats_text = ft.Text("0g / 0g", size=12, color=ft.colors.GREY_400)
+
+        # Build the layout using the dynamic components
+        self.controls = [
+            self._build_header(),
+            self._build_primary_metrics(),
+            self._build_macro_stars()
+        ]
+
+    def _build_header(self):
+        return ft.Row(
+            controls=[
+                ft.Text("Daily Dashboard", size=28, weight=ft.FontWeight.BOLD),
+                ft.Text(datetime.today().strftime("%b %d, %Y"), size=16, color=ft.colors.GREY_400)
+            ],
+            alignment=ft.MainAxisAlignment.SPACE_BETWEEN
+        )
+
+    def _build_primary_metrics(self):
+        kcal_container = ft.Container(
+            content=ft.Stack([
+                self.kcal_ring,
+                ft.Container(
+                    content=ft.Column([self.kcal_eaten_text, self.kcal_goal_text], alignment=ft.MainAxisAlignment.CENTER, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
+                    alignment=ft.alignment.center, width=120, height=120
+                )
+            ]),
+            padding=20, bgcolor=ft.colors.SURFACE_VARIANT, border_radius=15, expand=1
+        )
+
+        fasting_container = ft.Container(
+            content=ft.Column([
+                self.fasting_title,
+                self.fasting_times
+            ], alignment=ft.MainAxisAlignment.CENTER, spacing=10),
+            padding=20, bgcolor=ft.colors.SURFACE_VARIANT, border_radius=15, expand=1
+        )
+
+        return ft.Row([kcal_container, fasting_container], spacing=20)
+
+    def _build_macro_stars(self):
+        def macro_card(title, bar, text_label):
+            return ft.Container(
+                content=ft.Column([ft.Text(title, weight=ft.FontWeight.BOLD), bar, text_label]),
+                padding=15, bgcolor=ft.colors.SURFACE_VARIANT, border_radius=10, expand=1
+            )
+
+        return ft.Row([
+            macro_card("Protein", self.protein_bar, self.protein_text),
+            macro_card("Carbs", self.carbs_bar, self.carbs_text),
+            macro_card("Fats", self.fats_bar, self.fats_text),
+        ], spacing=15)
+
+    def refresh_data(self):
+        """Pulls the latest data from the DB and updates the UI."""
+        goals = self.user_controller.get_calculated_goals()
+        rmr_goal = goals.get("rmr_kcal", 0.0)
+        
+        # <-- NEW: Pull macros safely from the goals dictionary
+        macro_goals = goals.get("macros", {"protein": 0, "carbs": 0, "fat": 0}) 
+        
+        consumed = self.log_controller.get_today_totals()
+        
+        self.kcal_eaten_text.value = f"{consumed['kcal']:.0f}"
+        self.kcal_goal_text.value = f"/ {rmr_goal:.0f} kcal"
+        
+        if rmr_goal > 0:
+            self.kcal_ring.value = min(1.0, consumed['kcal'] / rmr_goal) 
+        else:
+            self.kcal_ring.value = 0
+
+        # <-- FIX: Use the backend macro goals
+        p_goal = macro_goals['protein']
+        c_goal = macro_goals['carbs']
+        f_goal = macro_goals['fat']
+
+        if p_goal > 0:
+            self.protein_bar.value = min(1.0, consumed['protein'] / p_goal)
+            self.protein_text.value = f"{consumed['protein']:.0f}g / {p_goal:.0f}g"
+            
+            self.carbs_bar.value = min(1.0, consumed['carbs'] / c_goal)
+            self.carbs_text.value = f"{consumed['carbs']:.0f}g / {c_goal:.0f}g"
+            
+            self.fats_bar.value = min(1.0, consumed['fat'] / f_goal)
+            self.fats_text.value = f"{consumed['fat']:.0f}g / {f_goal:.0f}g"
+
+        if goals['fasting_window']:
+            start = goals['fasting_window']['fast_start'].strftime("%I:%M %p")
+            end = goals['fasting_window']['fast_end'].strftime("%I:%M %p")
+            self.fasting_times.value = f"Starts: {start}\nEnds: {end}"
+        else:
+            self.fasting_times.value = "Please set sleep time in profile."
