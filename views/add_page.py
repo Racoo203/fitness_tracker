@@ -5,163 +5,265 @@ class AddPage(ft.Column):
         super().__init__()
         self.diet_controller = diet_controller
         self.log_controller = log_controller
-        
-        # Link this page to the diet controller to receive scanned items
         self.diet_controller.add_page = self
         
         self.expand = True
-        self.horizontal_alignment = ft.CrossAxisAlignment.CENTER
-        self.spacing = 20
-        
         self.current_ingredient = None
+        self.active_mode = "log" # Can be "log" or "recipe"
 
-        # --- 1. Top Section: Scanner & Food Info ---
-        self.scan_btn = ft.ElevatedButton(
-            "Scan Barcode", icon=ft.icons.CAMERA_ALT,
-            on_click=self.diet_controller.handle_scan_button_click,
-            bgcolor=ft.colors.BLUE_500, color=ft.colors.WHITE,
-            width=250, height=50
-        )
+        # --- 1. Shared Input Row (How to input data) ---
+        self.barcode_input = ft.TextField(label="Enter Barcode", width=250)
+        self.search_btn = ft.ElevatedButton("Search", on_click=self.handle_manual_search)
+        self.scan_btn = ft.IconButton(icon=ft.icons.CAMERA_ALT, icon_size=30, tooltip="Scan Barcode", on_click=self.diet_controller.handle_scan_button_click)
+        self.manual_btn = ft.TextButton("Manual Entry", icon=ft.icons.EDIT, on_click=self.handle_manual_entry)
         
-        self.food_name_text = ft.Text("No item scanned", size=20, weight=ft.FontWeight.BOLD)
-        self.food_macro_text = ft.Text("Scan an item to begin.", size=14, color=ft.colors.GREY_400)
+        self.input_row = ft.Row([self.barcode_input, self.search_btn, self.scan_btn, self.manual_btn], alignment=ft.MainAxisAlignment.CENTER)
 
-        # --- 2. Tab 1: Log to Diary (Meal Deals & Singles) ---
+        # --- Shared Result Display ---
+        self.food_name_text = ft.Text("", size=20, weight=ft.FontWeight.BOLD)
+        self.food_macro_text = ft.Text("", size=14, color=ft.colors.GREY_400)
+        self.result_display = ft.Column([self.food_name_text, self.food_macro_text], horizontal_alignment=ft.CrossAxisAlignment.CENTER, visible=False)
+
+        # --- 2. Tab 1: Log Ingredient ---
         self.log_weight_input = ft.TextField(label="Amount Eaten (grams/ml)", width=200, keyboard_type=ft.KeyboardType.NUMBER)
         self.log_btn = ft.ElevatedButton("Log to Diary", icon=ft.icons.ADD_TASK, on_click=self.handle_log_click, bgcolor=ft.colors.GREEN_600, color=ft.colors.WHITE)
+        self.log_action_area = ft.Column([self.log_weight_input, self.log_btn], horizontal_alignment=ft.CrossAxisAlignment.CENTER, visible=False)
         
         self.tab_log = ft.Tab(
-            text="Log to Diary",
-            content=ft.Container(
-                content=ft.Column([self.log_weight_input, self.log_btn], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=20),
-                padding=20
-            )
+            text="Log Ingredient",
+            content=ft.Column([ft.Divider(height=20), self.input_row, self.result_display, self.log_action_area], horizontal_alignment=ft.CrossAxisAlignment.CENTER)
         )
 
-        # --- 3. Tab 2: Recipe Builder (Meal Prep) ---
-        self.recipe_weight_input = ft.TextField(label="Batch Amount Used (grams)", width=200, keyboard_type=ft.KeyboardType.NUMBER)
-        self.add_to_cart_btn = ft.ElevatedButton("Add to Recipe Cart", icon=ft.icons.ADD_SHOPPING_CART, on_click=self.handle_add_to_cart)
+        # --- 3. Tab 2: Recipe Builder ---
+        self.recipe_weight_input = ft.TextField(label="Batch Amount (grams)", width=200, keyboard_type=ft.KeyboardType.NUMBER)
+        self.add_to_cart_btn = ft.ElevatedButton("Add to Cart", icon=ft.icons.ADD_SHOPPING_CART, on_click=self.handle_add_to_cart)
+        self.recipe_action_area = ft.Row([self.recipe_weight_input, self.add_to_cart_btn], alignment=ft.MainAxisAlignment.CENTER, visible=False)
         
-        # Cart Display Area
-        self.cart_list_ui = ft.Column() # Holds the list of added ingredients
-        self.recipe_name_input = ft.TextField(label="Recipe Name (e.g., Tuna Patties)", expand=True)
-        self.recipe_servings_input = ft.TextField(label="Total Meals it Yields", width=150, keyboard_type=ft.KeyboardType.NUMBER, value="1")
-        self.save_recipe_btn = ft.ElevatedButton("Save Recipe", icon=ft.icons.SAVE, on_click=self.handle_save_recipe, bgcolor=ft.colors.ORANGE_600, color=ft.colors.WHITE)
-
+        self.cart_list_ui = ft.Column()
+        self.recipe_name_input = ft.TextField(label="Recipe Name", expand=True)
+        self.recipe_servings_input = ft.TextField(label="Total Meals Yielded", width=150, keyboard_type=ft.KeyboardType.NUMBER, value="1")
+        self.save_recipe_btn = ft.ElevatedButton("Save Recipe", on_click=self.handle_save_recipe, bgcolor=ft.colors.ORANGE_600, color=ft.colors.WHITE)
+        
         self.tab_recipe = ft.Tab(
             text="Recipe Builder",
-            content=ft.Container(
-                content=ft.Column([
-                    ft.Row([self.recipe_weight_input, self.add_to_cart_btn], alignment=ft.MainAxisAlignment.CENTER),
-                    ft.Divider(),
-                    ft.Text("Current Recipe Cart:", weight=ft.FontWeight.BOLD),
-                    self.cart_list_ui, # Injected list of items
-                    ft.Row([self.recipe_name_input, self.recipe_servings_input]),
-                    self.save_recipe_btn
-                ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=15),
-                padding=20
-            )
+            content=ft.Column([
+                ft.Divider(height=20), self.input_row, self.result_display, self.recipe_action_area,
+                ft.Divider(), ft.Text("Cart:", weight=ft.FontWeight.BOLD), self.cart_list_ui,
+                ft.Row([self.recipe_name_input, self.recipe_servings_input]), self.save_recipe_btn
+            ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, scroll=ft.ScrollMode.AUTO)
         )
 
-        # Main Tabs Container
-        self.action_tabs = ft.Tabs(
+        # --- 4. Tab 3: My Recipes (Log & Manage) ---
+        self.saved_recipes_list = ft.Column(spacing=10, scroll=ft.ScrollMode.AUTO, expand=True)
+        self.tab_my_recipes = ft.Tab(text="My Recipes", content=ft.Container(content=self.saved_recipes_list, padding=20))
+
+        # --- 5. Manual Entry Modal UI ---
+        self.manual_name = ft.TextField(label="Food Name *", width=300)
+        self.manual_barcode = ft.TextField(label="Barcode (Optional)", width=300)
+        self.manual_kcal = ft.TextField(label="Calories (kcal/100g)", width=140, keyboard_type=ft.KeyboardType.NUMBER)
+        self.manual_protein = ft.TextField(label="Protein (g/100g)", width=140, keyboard_type=ft.KeyboardType.NUMBER)
+        self.manual_carbs = ft.TextField(label="Carbs (g/100g)", width=140, keyboard_type=ft.KeyboardType.NUMBER)
+        self.manual_fat = ft.TextField(label="Fat (g/100g)", width=140, keyboard_type=ft.KeyboardType.NUMBER)
+        self.manual_serving = ft.TextField(label="Default Serving (g/ml) (Optional)", width=300, keyboard_type=ft.KeyboardType.NUMBER)
+
+        self.manual_modal = ft.AlertDialog(
+            title=ft.Text("Add Custom Food"),
+            content=ft.Column([
+                self.manual_name,
+                self.manual_barcode,
+                ft.Row([self.manual_kcal, self.manual_protein]),
+                ft.Row([self.manual_carbs, self.manual_fat]),
+                self.manual_serving
+            ], tight=True), # 'tight=True' keeps the modal from expanding unnecessarily
+            actions=[
+                ft.TextButton("Cancel", on_click=self.close_manual_modal),
+                ft.ElevatedButton("Save Food", on_click=self.submit_manual_entry, bgcolor=ft.colors.BLUE_600, color=ft.colors.WHITE)
+            ],
+            actions_alignment=ft.MainAxisAlignment.END,
+        )
+        
+        # --- Main Layout ---
+        self.tabs = ft.Tabs(
             selected_index=0,
             animation_duration=300,
-            tabs=[self.tab_log, self.tab_recipe],
+            tabs=[self.tab_log, self.tab_recipe, self.tab_my_recipes],
             expand=1,
-            visible=False # Hidden until an item is scanned
+            on_change=self.handle_tab_change
         )
+        self.controls = [ft.Text("Add Food & Recipes", size=28, weight=ft.FontWeight.BOLD), self.tabs]
 
-        # Build Main Layout
-        self.controls = [
-            ft.Icon(ft.icons.QR_CODE_SCANNER, size=60, color=ft.colors.BLUE_400),
-            self.scan_btn,
-            ft.Divider(),
-            self.food_name_text,
-            self.food_macro_text,
-            self.action_tabs
-        ]
+    # --- Interaction Logic ---
+    
+    def handle_tab_change(self, e):
+        """Sets the active mode and refreshes the recipe list if needed."""
+        idx = e.control.selected_index
+        self.active_mode = "log" if idx == 0 else "recipe"
+        self.reset_inputs()
+        if idx == 2:
+            self.refresh_saved_recipes_ui()
+
+    def handle_manual_search(self, e):
+        """Triggers barcode search from the text field."""
+        barcode = self.barcode_input.value.strip()
+        if barcode:
+            self.diet_controller.process_barcode(barcode)
+
+    def handle_manual_entry(self, e):
+        """Opens the Manual Entry pop-up modal."""
+        self.page.dialog = self.manual_modal
+        self.manual_modal.open = True
+        self.page.update()
+
+    def close_manual_modal(self, e):
+        """Closes the modal without saving."""
+        self.manual_modal.open = False
+        self.page.update()
+
+    def submit_manual_entry(self, e):
+        """Extracts data from the modal, saves it via controller, and updates the UI."""
+        if not self.manual_name.value.strip():
+            # In a full app you might show a snackbar here to warn them
+            print("❌ Food name is required!")
+            return
+
+        # Helper function to safely parse text inputs into floats
+        def safe_float(val):
+            try: return float(val)
+            except ValueError: return 0.0
+
+            # Package the data
+        data = {
+            "name": self.manual_name.value.strip(),
+            "barcode": self.manual_barcode.value.strip(),
+            "energy_kcal": safe_float(self.manual_kcal.value),
+            "proteins": safe_float(self.manual_protein.value),
+            "carbohydrates": safe_float(self.manual_carbs.value),
+            "fat": safe_float(self.manual_fat.value),
+            "default_serving": safe_float(self.manual_serving.value) if self.manual_serving.value.strip() else None
+        }
+
+        # Save to database
+        new_ingredient = self.diet_controller.save_manual_ingredient(data)
+
+        # Clean up the modal for the next time it gets opened
+        self.manual_name.value = ""
+        self.manual_barcode.value = ""
+        self.manual_kcal.value = ""
+        self.manual_protein.value = ""
+        self.manual_carbs.value = ""
+        self.manual_fat.value = ""
+        self.manual_serving.value = ""
+        
+        self.manual_modal.open = False
+        self.page.update()
+
+        # Seamless transition: Act as if they just scanned this new food!
+        self.show_scanned_ingredient(new_ingredient)
 
     def show_scanned_ingredient(self, ingredient):
-        """Triggered by the Controller when an item is scanned."""
+        """Displays the fetched ingredient in the active tab."""
         self.current_ingredient = ingredient
         self.food_name_text.value = ingredient.name
-        self.food_macro_text.value = f"{ingredient.energy_kcal} kcal | P: {ingredient.proteins_100g}g | C: {ingredient.carbohydrates_100g}g | F: {ingredient.fat_100g}g (per 100g)"
+        self.food_macro_text.value = f"{ingredient.energy_kcal} kcal | P: {ingredient.proteins_100g}g | C: {ingredient.carbohydrates_100g}g | F: {ingredient.fat_100g}g"
+        self.result_display.visible = True
         
-        # --- AUTO-LOGGING LOGIC (Example 1) ---
-        # If the DB/API provided a package weight, pre-fill the inputs!
-        if ingredient.default_serving_grams:
-            self.log_weight_input.value = str(ingredient.default_serving_grams)
-            self.recipe_weight_input.value = str(ingredient.default_serving_grams)
+        # Pre-fill weights if the API provided them
+        default_weight = str(ingredient.default_serving_grams) if ingredient.default_serving_grams else ""
+        self.log_weight_input.value = default_weight
+        self.recipe_weight_input.value = default_weight
+
+        # Show the correct action area based on the active tab
+        if self.active_mode == "log":
+            self.log_action_area.visible = True
+            self.recipe_action_area.visible = False
         else:
-            self.log_weight_input.value = ""
-            self.recipe_weight_input.value = ""
-        
-        self.action_tabs.visible = True
-        if self.page:
-            self.update()
+            self.log_action_area.visible = False
+            self.recipe_action_area.visible = True
+
+        if self.page: self.update()
 
     def handle_log_click(self, e):
-        """Logs a single item directly to the diary."""
         if not self.current_ingredient: return
-        try:
-            weight = float(self.log_weight_input.value)
-        except ValueError:
-            return # Ignore bad input
+        try: weight = float(self.log_weight_input.value)
+        except ValueError: return
             
         self.log_controller.log_ingredient(self.current_ingredient, weight)
-        
-        # Reset UI
-        self.action_tabs.visible = False
-        self.food_name_text.value = f"✅ Logged {weight}g of {self.current_ingredient.name}!"
-        self.current_ingredient = None
+        self.reset_inputs()
+        self.food_name_text.value = f"✅ Logged {weight}g successfully!"
         if self.page: self.update()
 
     def handle_add_to_cart(self, e):
-        """Adds the scanned item to the Recipe Cart."""
         if not self.current_ingredient: return
-        try:
-            weight = float(self.recipe_weight_input.value)
-        except ValueError:
-            return
+        try: weight = float(self.recipe_weight_input.value)
+        except ValueError: return
             
         self.diet_controller.add_to_recipe_cart(self.current_ingredient, weight)
         self.refresh_cart_ui()
-        
-        # Keep UI open so they can scan the next ingredient
-        self.log_weight_input.value = ""
-        self.recipe_weight_input.value = ""
-        self.current_ingredient = None
+        self.reset_inputs()
         self.food_name_text.value = "Scan next ingredient..."
         if self.page: self.update()
 
     def refresh_cart_ui(self):
-        """Rebuilds the visual list of items currently in the cart."""
-        cart_items = self.diet_controller.get_cart_contents()
         self.cart_list_ui.controls.clear()
-        
-        for item in cart_items:
-            ing = item['ingredient']
-            weight = item['weight_grams']
-            self.cart_list_ui.controls.append(
-                ft.Text(f"• {weight}g of {ing.name}", size=14)
-            )
+        for item in self.diet_controller.get_cart_contents():
+            self.cart_list_ui.controls.append(ft.Text(f"• {item['weight_grams']}g of {item['ingredient'].name}", size=14))
 
     def handle_save_recipe(self, e):
-        """Commits the entire cart to the database as a new Recipe."""
         name = self.recipe_name_input.value
-        try:
-            servings = float(self.recipe_servings_input.value)
-        except ValueError:
-            servings = 1.0
+        try: servings = float(self.recipe_servings_input.value)
+        except ValueError: servings = 1.0
             
-        recipe = self.diet_controller.save_recipe(name, servings)
-        
-        if recipe:
-            # Reset the Recipe Builder UI
+        if self.diet_controller.save_recipe(name, servings):
             self.recipe_name_input.value = ""
             self.recipe_servings_input.value = "1"
             self.refresh_cart_ui()
-            self.action_tabs.visible = False
-            self.food_name_text.value = f"✅ Saved Recipe: {name}!"
+            self.reset_inputs()
+            self.food_name_text.value = f"✅ Saved Recipe!"
             if self.page: self.update()
+
+    def reset_inputs(self):
+        """Hides results and clears fields for the next action."""
+        self.current_ingredient = None
+        self.barcode_input.value = ""
+        self.result_display.visible = False
+        self.log_action_area.visible = False
+        self.recipe_action_area.visible = False
+
+    # --- Tab 3 Logic (Manage Recipes) ---
+    def refresh_saved_recipes_ui(self):
+        """Populates the 'My Recipes' tab."""
+        self.saved_recipes_list.controls.clear()
+        recipes = self.diet_controller.get_all_recipes()
+        
+        if not recipes:
+            self.saved_recipes_list.controls.append(ft.Text("No recipes saved yet.", color=ft.colors.GREY_500))
+            if self.page: self.update()
+            return
+
+        for recipe in recipes:
+            log_btn = ft.ElevatedButton("Log 1 Serving", icon=ft.icons.ADD, bgcolor=ft.colors.GREEN_600, color=ft.colors.WHITE, on_click=lambda e, r=recipe: self.handle_log_recipe(r))
+            del_btn = ft.IconButton(icon=ft.icons.DELETE, icon_color=ft.colors.RED_400, tooltip="Delete Recipe", on_click=lambda e, r_id=recipe.id: self.handle_delete_recipe(r_id))
+            
+            row = ft.Container(
+                content=ft.Row([
+                    ft.Column([ft.Text(recipe.name, weight=ft.FontWeight.BOLD), ft.Text(f"Yields: {recipe.total_servings} servings", size=12, color=ft.colors.GREY_400)], expand=True),
+                    log_btn, del_btn
+                ]), padding=10, bgcolor=ft.colors.SURFACE_VARIANT, border_radius=8
+            )
+            self.saved_recipes_list.controls.append(row)
+            
+        if self.page: self.update()
+
+    def handle_log_recipe(self, recipe):
+        """Logs exactly 1 serving of the selected recipe."""
+        self.log_controller.log_recipe(recipe, servings_eaten=1.0)
+        self._show_temp_message(f"✅ Logged 1 serving of {recipe.name}!")
+
+    def handle_delete_recipe(self, recipe_id):
+        self.diet_controller.delete_recipe(recipe_id)
+        self.refresh_saved_recipes_ui()
+
+    def _show_temp_message(self, message):
+        """A quick helper to show a message at the top of the recipes list."""
+        self.saved_recipes_list.controls.insert(0, ft.Text(message, color=ft.colors.GREEN_400, weight=ft.FontWeight.BOLD))
+        if self.page: self.update()

@@ -31,11 +31,18 @@ class HomeDashboard(ft.Column):
         self.fats_bar = ft.ProgressBar(value=0, color=ft.colors.YELLOW_600, bgcolor=ft.colors.with_opacity(0.2, ft.colors.YELLOW_600))
         self.fats_text = ft.Text("0g / 0g", size=12, color=ft.colors.GREY_400)
 
+        self.diary_list = ft.Column(spacing=10)
+
+
         # Build the layout using the dynamic components
         self.controls = [
             self._build_header(),
             self._build_primary_metrics(),
-            self._build_macro_stars()
+            self._build_macro_stars(),
+
+            ft.Divider(height=30),
+            ft.Text("Today's Diary", size=20, weight=ft.FontWeight.BOLD),
+            self.diary_list
         ]
 
     def _build_header(self):
@@ -121,3 +128,39 @@ class HomeDashboard(ft.Column):
             self.fasting_times.value = f"Starts: {start}\nEnds: {end}"
         else:
             self.fasting_times.value = "Please set sleep time in profile."
+
+        self.diary_list.controls.clear()
+        detailed_logs = self.log_controller.get_today_entries_detailed()
+
+        if not detailed_logs:
+            self.diary_list.controls.append(ft.Text("Nothing logged yet today.", color=ft.colors.GREY_500))
+        else:
+            for item in detailed_logs:
+                # We use a closure (lambda e, eid=item['id']) to safely pass the ID to the delete function
+                delete_btn = ft.IconButton(
+                    icon=ft.icons.DELETE_OUTLINE, 
+                    icon_color=ft.colors.RED_400,
+                    on_click=lambda e, eid=item['id']: self.delete_log(eid)
+                )
+                
+                list_tile = ft.Container(
+                    content=ft.Row([
+                        ft.Column([
+                            ft.Text(item['name'], weight=ft.FontWeight.BOLD),
+                            ft.Text(f"{item['subtitle']} - {item['kcal']} kcal", size=12, color=ft.colors.GREY_400)
+                        ], expand=True),
+                        delete_btn
+                    ]),
+                    padding=10,
+                    bgcolor=ft.colors.SURFACE_VARIANT,
+                    border_radius=8
+                )
+                self.diary_list.controls.append(list_tile)
+
+    def delete_log(self, entry_id: int):
+        """Tells the controller to delete the log, then refreshes the screen."""
+        self.log_controller.delete_log_entry(entry_id)
+        # Re-run the data refresh so the rings and list update instantly!
+        self.refresh_data() 
+        if self.page:
+            self.page.update()

@@ -2,57 +2,121 @@ from sqlalchemy.orm import Session
 from datetime import date
 from models.daily_log import DailyLog, LogEntry
 from models.ingredient import Ingredient
+from models.recipe import Recipe, RecipeIngredient
 
 class LogController:
-    """Manages daily food logging and calculates daily nutritional totals."""
+    """Manages daily food logging, complex recipe math, and log editing."""
 
     def __init__(self, db_session: Session):
         self.db = db_session
 
     def get_or_create_today_log(self) -> DailyLog:
-        """Fetches today's log, or creates a new one if it doesn't exist."""
         today = date.today()
         daily_log = self.db.query(DailyLog).filter(DailyLog.log_date == today).first()
-        
         if not daily_log:
             daily_log = DailyLog(log_date=today)
             self.db.add(daily_log)
             self.db.commit()
             self.db.refresh(daily_log)
-            
         return daily_log
 
     def log_ingredient(self, ingredient: Ingredient, weight_grams: float):
-        """Adds a specific amount of an ingredient to today's log."""
         daily_log = self.get_or_create_today_log()
-        
-        entry = LogEntry(
-            daily_log_id=daily_log.id,
-            ingredient_id=ingredient.id,
-            weight_grams=weight_grams
-        )
-        
+        entry = LogEntry(daily_log_id=daily_log.id, ingredient_id=ingredient.id, weight_grams=weight_grams)
         self.db.add(entry)
         self.db.commit()
         return entry
 
-    def get_today_totals(self) -> dict:
-        """Calculates the sum of all macros and calories logged today."""
+    def log_recipe(self, recipe: Recipe, servings_eaten: float):
+        """Logs a Recipe. We reuse 'weight_grams' to store the number of servings eaten."""
         daily_log = self.get_or_create_today_log()
-        totals = {"kcal": 0.0, "protein": 0.0, "carbs": 0.0, "fat": 0.0}
-        
-        # <-- CRITICAL FIX: Query entries directly to bypass SQLAlchemy caching!
+        entry = LogEntry(daily_log_id=daily_log.id, recipe_id=recipe.id, weight_grams=servings_eaten)
+        self.db.add(entry)
+        self.db.commit()
+        return entry
+
+    def delete_log_entry(self, entry_id: int):
+        """Deletes a specific log entry from the database."""
+        entry = self.db.query(LogEntry).get(entry_id)
+        if entry:
+            self.db.delete(entry)
+            self.db.commit()
+
+    def _calc_entry_macros(self, entry: LogEntry) -> dict:
+        """Calculates the macros for a single log entry (Ingredient or Recipe)."""
+        macros = {"kcal": 0.0, "protein": 0.0, "carbs": 0.0, "fat": 0.0}
+
+        # 1. Single Ingredient Math
+        if entry.ingredient_id:
+            ing = self.db.query(Ingredient).get(entry.ingredient_id)
+            if ing:
+                multiplier = entry.weight_grams / 100.0
+                macros["kcal"] = (ing.energy_kcal or 0.0) * multiplier
+                macros["protein"] = (ing.proteins_100g or 0.0) * multiplier
+                macros["carbs"] = (ing.carbohydrates_100g or 0.0) * multiplier
+                macros["fat"] = (ing.fat_100g or 0.0) * multiplier
+
+        # 2. Complex Recipe Math
+        elif entry.recipe_id:
+            recipe = self.db.query(Recipe).get(entry.recipe_id)
+            if recipe:
+                recipe_totals = {"kcal": 0.0, "protein": 0.0, "carbs": 0.0, "fat": 0.0}
+                
+                # Sum up all the ingredients in the batch
+                for ri in recipe.ingredients:
+                    ing = self.db.query(Ingredient).get(ri.ingredient_id)
+                    if ing:
+                        mult = ri.weight_grams / 100.0
+                        recipe_totals["kcal"] += (ing.energy_kcal or 0.0) * mult
+                        recipe_totals["protein"] += (ing.proteins_100g or 0.0) * mult
+                        recipe_totals["carbs"] += (ing.carbohydrates_100g or 0.0) * mult
+                        recipe_totals["fat"] += (ing.fat_100g or 0.0) * mult
+                
+                # Divide by total batch servings, multiply by servings actually eaten
+                serving_multiplier = entry.weight_grams / recipe.total_servings if recipe.total_servings > 0 else 1
+                macros["kcal"] = recipe_totals["kcal"] * serving_multiplier
+                macros["protein"] = recipe_totals["protein"] * serving_multiplier
+                macros["carbs"] = recipe_totals["carbs"] * serving_multiplier
+                macros["fat"] = recipe_totals["fat"] * serving_multiplier
+
+        return macros
+
+    def get_today_totals(self) -> dict:
+        """Sums up the macros for everything eaten today."""
+        daily_log = self.get_or_create_today_log()
         entries = self.db.query(LogEntry).filter(LogEntry.daily_log_id == daily_log.id).all()
         
+        totals = {"kcal": 0.0, "protein": 0.0, "carbs": 0.0, "fat": 0.0}
         for entry in entries:
+            entry_macros = self._calc_entry_macros(entry)
+            for k in totals.keys():
+                totals[k] += entry_macros[k]
+                
+        return {k: round(v, 1) for k, v in totals.items()}
+
+    def get_today_entries_detailed(self) -> list:
+        """Returns a formatted list of today's items for the Dashboard UI."""
+        daily_log = self.get_or_create_today_log()
+        entries = self.db.query(LogEntry).filter(LogEntry.daily_log_id == daily_log.id).all()
+        
+        detailed_list = []
+        for entry in entries:
+            macros = self._calc_entry_macros(entry)
+            
             if entry.ingredient_id:
                 ing = self.db.query(Ingredient).get(entry.ingredient_id)
-                if ing:
-                    multiplier = entry.weight_grams / 100.0
-                    
-                    totals["kcal"] += (ing.energy_kcal or 0.0) * multiplier
-                    totals["protein"] += (ing.proteins_100g or 0.0) * multiplier
-                    totals["carbs"] += (ing.carbohydrates_100g or 0.0) * multiplier
-                    totals["fat"] += (ing.fat_100g or 0.0) * multiplier
-                    
-        return {k: round(v, 1) for k, v in totals.items()}
+                name = ing.name if ing else "Unknown Food"
+                subtitle = f"{entry.weight_grams}g"
+            else:
+                recipe = self.db.query(Recipe).get(entry.recipe_id)
+                name = recipe.name if recipe else "Unknown Recipe"
+                subtitle = f"{entry.weight_grams} servings"
+                
+            detailed_list.append({
+                "id": entry.id,
+                "name": name,
+                "subtitle": subtitle,
+                "kcal": round(macros["kcal"], 0)
+            })
+            
+        return detailed_list

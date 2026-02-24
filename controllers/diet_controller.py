@@ -143,3 +143,36 @@ class DietController:
         
         self._show_message(f"✅ Recipe '{recipe_name}' saved successfully!")
         return new_recipe
+    
+    def get_all_recipes(self) -> list:
+        """Fetches all saved recipes from the database."""
+        return self.db.query(Recipe).all()
+
+    def delete_recipe(self, recipe_id: int):
+        """Deletes a recipe and its associated ingredients."""
+        recipe = self.db.query(Recipe).get(recipe_id)
+        if recipe:
+            self.db.delete(recipe)
+            self.db.commit()
+            self._show_message(f"Deleted recipe: {recipe.name}")
+
+    def save_manual_ingredient(self, data: dict) -> Ingredient:
+        """Saves a manually entered ingredient directly to the database."""
+        
+        # Create the new ingredient model
+        new_ingredient = Ingredient(
+            name=data.get("name", "Unknown Custom Food"),
+            barcode=data.get("barcode") or None, # Nullable if no barcode exists
+            energy_kcal=data.get("energy_kcal", 0.0),
+            proteins_100g=data.get("proteins", 0.0),
+            carbohydrates_100g=data.get("carbohydrates", 0.0),
+            fat_100g=data.get("fat", 0.0),
+            default_serving_grams=data.get("default_serving")
+        )
+        
+        self.db.add(new_ingredient)
+        self.db.commit()
+        self.db.refresh(new_ingredient)
+        
+        self._show_message(f"✅ Saved custom food: {new_ingredient.name}")
+        return new_ingredient
