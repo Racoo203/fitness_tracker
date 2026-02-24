@@ -1,5 +1,6 @@
 from sqlalchemy.orm import Session
 from models.ingredient import Ingredient
+from models.recipe import Recipe, RecipeIngredient
 from services.nutrition_service import NutritionService
 from services.scanner_service import ScannerService
 
@@ -13,6 +14,8 @@ class DietController:
         # Initialize Services
         self.nutrition_service = NutritionService()
         self.scanner_service = ScannerService()
+
+        self.recipe_cart = []
 
     def handle_scan_button_click(self, e):
         """Triggered when the user clicks 'Scan Barcode' in the UI."""
@@ -87,3 +90,56 @@ class DietController:
         #     self.page.snack_bar = ft.SnackBar(ft.Text(message), bgcolor=color)
         #     self.page.snack_bar.open = True
         #     self.page.update()
+
+    def add_to_recipe_cart(self, ingredient: Ingredient, weight_grams: float):
+        """Adds an ingredient and its batch weight to the temporary cart."""
+        self.recipe_cart.append({
+            "ingredient": ingredient,
+            "weight_grams": weight_grams
+        })
+        self._show_message(f"Added {weight_grams}g of {ingredient.name} to recipe cart.")
+        
+    def get_cart_contents(self) -> list:
+        """Returns the current items in the cart."""
+        return self.recipe_cart
+
+    def clear_cart(self):
+        """Empties the cart without saving."""
+        self.recipe_cart = []
+
+    def save_recipe(self, recipe_name: str, total_servings: float) -> Recipe:
+        """
+        Takes all items in the cart, calculates the recipe relationships, 
+        and saves them permanently to the database.
+        """
+        if not self.recipe_cart:
+            self._show_message("Cannot save: Recipe cart is empty!", error=True)
+            return None
+        if not recipe_name:
+            self._show_message("Cannot save: Recipe needs a name!", error=True)
+            return None
+        if total_servings <= 0:
+            self._show_message("Total servings must be greater than 0!", error=True)
+            return None
+
+        # 1. Create the parent Recipe record
+        new_recipe = Recipe(name=recipe_name, total_servings=total_servings)
+        self.db.add(new_recipe)
+        self.db.commit() # Commit now to generate the new_recipe.id
+        self.db.refresh(new_recipe)
+
+        # 2. Loop through the cart and create the Association records
+        for item in self.recipe_cart:
+            recipe_ingredient = RecipeIngredient(
+                recipe_id=new_recipe.id,
+                ingredient_id=item["ingredient"].id,
+                weight_grams=item["weight_grams"]
+            )
+            self.db.add(recipe_ingredient)
+
+        # 3. Final commit and cleanup
+        self.db.commit()
+        self.clear_cart()
+        
+        self._show_message(f"✅ Recipe '{recipe_name}' saved successfully!")
+        return new_recipe
