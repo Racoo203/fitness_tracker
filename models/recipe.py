@@ -22,6 +22,9 @@ class Recipe(Base):
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(150))
 
+    # How many meals does this batch yield? (e.g., 5.0)
+    total_servings: Mapped[float] = mapped_column(Float, default=1.0)
+
     # A recipe has many ingredients
     ingredients: Mapped[List["RecipeIngredient"]] = relationship(cascade="all, delete-orphan")
 

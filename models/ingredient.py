@@ -10,6 +10,7 @@ class Ingredient(Base):
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     barcode: Mapped[Optional[str]] = mapped_column(String(50), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(150))
+    default_serving_grams: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     
     # Nutritional values per 100g
     energy_kcal: Mapped[Optional[float]] = mapped_column(Float)
