@@ -18,14 +18,19 @@ class AddPage(ft.Column):
             on_change=self.handle_live_search,
             hint_text="e.g., 'Tuna' or '76109...'"
         )
-        self.barcode_input = ft.TextField(label="Enter Barcode", width=250)
-        self.search_btn = ft.ElevatedButton("Search", on_click=self.handle_manual_search)
+        self.search_api_btn = ft.ElevatedButton("Search API", tooltip="Search OFF API by Barcode", on_click=self.handle_manual_search)
         self.scan_btn = ft.IconButton(icon=ft.icons.CAMERA_ALT, icon_size=30, tooltip="Scan Barcode", on_click=self.diet_controller.handle_scan_button_click)
         self.manual_btn = ft.TextButton("Manual Entry", icon=ft.icons.EDIT, on_click=self.handle_manual_entry)
         
-        self.input_row = ft.Row([self.barcode_input, self.search_btn, self.scan_btn, self.manual_btn], alignment=ft.MainAxisAlignment.CENTER)
+        self.input_row = ft.Row([self.search_input, self.search_api_btn, self.scan_btn, self.manual_btn], alignment=ft.MainAxisAlignment.CENTER)
 
+        # <-- NEW: A container to hold the live search results
         self.live_search_results = ft.Column(spacing=2, visible=False)
+
+        # --- Shared Result Display ---
+        self.food_name_text = ft.Text("", size=20, weight=ft.FontWeight.BOLD)
+        self.food_macro_text = ft.Text("", size=14, color=ft.colors.GREY_400)
+        self.result_display = ft.Column([self.food_name_text, self.food_macro_text], horizontal_alignment=ft.CrossAxisAlignment.CENTER, visible=False)
 
         # --- Shared Result Display ---
         self.food_name_text = ft.Text("", size=20, weight=ft.FontWeight.BOLD)
@@ -252,10 +257,12 @@ class AddPage(ft.Column):
     def reset_inputs(self):
         """Hides results and clears fields for the next action."""
         self.current_ingredient = None
-        self.barcode_input.value = ""
+        self.search_input.value = "" # <--- FIXED: Changed from barcode_input
         self.result_display.visible = False
         self.log_action_area.visible = False
         self.recipe_action_area.visible = False
+        self.live_search_results.visible = False # <--- Ensure search dropdown hides
+        if self.page: self.update()
 
     # --- Tab 3 Logic (Manage Recipes) ---
     def refresh_saved_recipes_ui(self):

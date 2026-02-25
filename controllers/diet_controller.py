@@ -78,9 +78,22 @@ class DietController:
             self.add_page.show_scanned_ingredient(ingredient)
 
     def _prompt_manual_override(self, ingredient: Ingredient):
-        """Triggers a UI popup to let the user fill in missing nutritional data."""
+        """Triggers the UI popup to let the user fill in missing nutritional data."""
         print(f"Triggering manual override for: {ingredient.name} (Barcode: {ingredient.barcode})")
-        # In Flet, you would open an AlertDialog here with TextFields for the user to fill out.
+        
+        # <-- NEW: Automatically open the modal and pre-fill known data
+        if hasattr(self, 'add_page') and self.add_page:
+            # Pre-fill the barcode if they typed one
+            self.add_page.manual_barcode.value = ingredient.barcode if ingredient.barcode else ""
+            
+            # If we know the name, pre-fill it. Otherwise leave it blank.
+            if ingredient.name and ingredient.name != "Unknown Product":
+                self.add_page.manual_name.value = ingredient.name
+            else:
+                self.add_page.manual_name.value = ""
+                
+            # Trigger the modal to open
+            self.add_page.handle_manual_entry(None)
 
     def _show_message(self, message: str, error: bool = False):
         """Helper to show a snackbar notification in the Flet UI or print to console."""
