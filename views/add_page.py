@@ -261,7 +261,7 @@ class AddPage(ft.Column):
         if self.diet_controller.save_recipe(name, servings):
             self.recipe_name_input.value = ""
             self.recipe_servings_input.value = "1"
-            self.save_recipe_btn.text = "Save Recipe"  # <-- Reset button text
+            self.save_recipe_btn.text = "Save Recipe"
             self.cancel_edit_btn.visible = False
             self.refresh_cart_ui()
             self.reset_inputs()
