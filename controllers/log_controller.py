@@ -1,5 +1,7 @@
+from datetime import timedelta, date
+
 from sqlalchemy.orm import Session
-from datetime import date
+
 from models.daily_log import DailyLog, LogEntry
 from models.ingredient import Ingredient
 from models.recipe import Recipe, RecipeIngredient
@@ -120,3 +122,26 @@ class LogController:
             })
             
         return detailed_list
+
+    def get_weekly_calories(self) -> list:
+        """Returns daily calorie totals for the last 7 days."""
+        today = date.today()
+        start_date = today - timedelta(days=6)
+        
+        # Get all logs from the past week
+        logs = self.db.query(DailyLog).filter(DailyLog.log_date >= start_date).all()
+        log_dict = {log.log_date: log for log in logs}
+        
+        weekly_data = []
+        for i in range(7):
+            current_date = start_date + timedelta(days=i)
+            total_kcal = 0.0
+            
+            if current_date in log_dict:
+                entries = self.db.query(LogEntry).filter(LogEntry.daily_log_id == log_dict[current_date].id).all()
+                for entry in entries:
+                    total_kcal += self._calc_entry_macros(entry)["kcal"]
+                    
+            weekly_data.append({"date": current_date, "kcal": round(total_kcal, 0)})
+            
+        return weekly_data
