@@ -67,20 +67,15 @@ class AddPage(ft.Column):
         self.recipe_name_input = ft.TextField(label="Recipe Name", expand=True)
         self.recipe_servings_input = ft.TextField(label="Total Meals Yielded", width=150, keyboard_type=ft.KeyboardType.NUMBER, value="1")
         self.save_recipe_btn = ft.ElevatedButton("Save Recipe", on_click=self.handle_save_recipe, bgcolor=ft.colors.ORANGE_600, color=ft.colors.WHITE)
-        
+        self.cancel_edit_btn = ft.TextButton("Cancel Edit", on_click=self.handle_cancel_edit, visible=False, icon=ft.icons.CANCEL)
+
         self.tab_recipe = ft.Tab(
             text="Recipe Builder",
             content=ft.Column([
-                ft.Divider(height=20), 
-                self.input_row,
-                self.live_search_results,
-                self.result_display, 
-                self.recipe_action_area,
-                ft.Divider(), 
-                ft.Text("Cart:", weight=ft.FontWeight.BOLD), 
-                self.cart_list_ui,
+                ft.Divider(height=20), self.input_row, self.live_search_results, self.result_display, self.recipe_action_area,
+                ft.Divider(), ft.Text("Cart:", weight=ft.FontWeight.BOLD), self.cart_list_ui,
                 ft.Row([self.recipe_name_input, self.recipe_servings_input]), 
-                self.save_recipe_btn
+                ft.Row([self.save_recipe_btn, self.cancel_edit_btn], alignment=ft.MainAxisAlignment.CENTER) # <-- ADDED CANCEL BTN
             ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, scroll=ft.ScrollMode.AUTO)
         )
 
@@ -237,9 +232,26 @@ class AddPage(ft.Column):
         if self.page: self.update()
 
     def refresh_cart_ui(self):
+        """Rebuilds cart UI with inline delete buttons."""
         self.cart_list_ui.controls.clear()
-        for item in self.diet_controller.get_cart_contents():
-            self.cart_list_ui.controls.append(ft.Text(f"• {item['weight_grams']}g of {item['ingredient'].name}", size=14))
+        for i, item in enumerate(self.diet_controller.get_cart_contents()):
+            # Use lambda to pass the specific index (i) of the item to be removed
+            del_btn = ft.IconButton(
+                icon=ft.icons.CLOSE, icon_color=ft.colors.RED_400, icon_size=16,
+                on_click=lambda e, idx=i: self.handle_remove_cart_item(idx)
+            )
+            row = ft.Row([
+                ft.Text(f"• {item['weight_grams']}g of {item['ingredient'].name}", size=14),
+                del_btn
+            ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, width=300)
+            
+            self.cart_list_ui.controls.append(row)
+        
+        if self.page: self.update()
+
+    def handle_remove_cart_item(self, index):
+        self.diet_controller.remove_from_cart(index)
+        self.refresh_cart_ui()
 
     def handle_save_recipe(self, e):
         name = self.recipe_name_input.value
@@ -249,6 +261,8 @@ class AddPage(ft.Column):
         if self.diet_controller.save_recipe(name, servings):
             self.recipe_name_input.value = ""
             self.recipe_servings_input.value = "1"
+            self.save_recipe_btn.text = "Save Recipe"  # <-- Reset button text
+            self.cancel_edit_btn.visible = False
             self.refresh_cart_ui()
             self.reset_inputs()
             self.food_name_text.value = f"✅ Saved Recipe!"
@@ -277,12 +291,13 @@ class AddPage(ft.Column):
 
         for recipe in recipes:
             log_btn = ft.ElevatedButton("Log 1 Serving", icon=ft.icons.ADD, bgcolor=ft.colors.GREEN_600, color=ft.colors.WHITE, on_click=lambda e, r=recipe: self.handle_log_recipe(r))
+            edit_btn = ft.IconButton(icon=ft.icons.EDIT, icon_color=ft.colors.BLUE_400, tooltip="Edit", on_click=lambda e, r=recipe: self.handle_edit_recipe(r))
             del_btn = ft.IconButton(icon=ft.icons.DELETE, icon_color=ft.colors.RED_400, tooltip="Delete Recipe", on_click=lambda e, r_id=recipe.id: self.handle_delete_recipe(r_id))
             
             row = ft.Container(
                 content=ft.Row([
                     ft.Column([ft.Text(recipe.name, weight=ft.FontWeight.BOLD), ft.Text(f"Yields: {recipe.total_servings} servings", size=12, color=ft.colors.GREY_400)], expand=True),
-                    log_btn, del_btn
+                    log_btn, edit_btn, del_btn
                 ]), padding=10, bgcolor=ft.colors.SURFACE_VARIANT, border_radius=8
             )
             self.saved_recipes_list.controls.append(row)
@@ -346,3 +361,27 @@ class AddPage(ft.Column):
         
         # Act exactly as if the user just scanned this item with the camera
         self.show_scanned_ingredient(ingredient)
+
+    def handle_edit_recipe(self, recipe):
+        """Loads a recipe into the cart and forces the UI to switch to the Builder tab."""
+        self.diet_controller.load_recipe_for_editing(recipe.id)
+        
+        # Pre-fill the text boxes
+        self.recipe_name_input.value = recipe.name
+        self.recipe_servings_input.value = str(recipe.total_servings)
+        self.save_recipe_btn.text = "Update Recipe"
+        self.cancel_edit_btn.visible = True
+        
+        # Switch tab context
+        self.tabs.selected_index = 1 
+        self.active_mode = "recipe"
+        self.refresh_cart_ui()
+        
+    def handle_cancel_edit(self, e):
+        """Aborts edit and resets the Builder tab."""
+        self.diet_controller.cancel_edit()
+        self.recipe_name_input.value = ""
+        self.recipe_servings_input.value = "1"
+        self.save_recipe_btn.text = "Save Recipe"
+        self.cancel_edit_btn.visible = False
+        self.refresh_cart_ui()
