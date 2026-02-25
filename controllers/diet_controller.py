@@ -18,6 +18,7 @@ class DietController:
         self.scanner_service = ScannerService()
 
         self.recipe_cart = []
+        self.editing_recipe_id = None
 
     def handle_scan_button_click(self, e):
         """Triggered when the user clicks 'Scan Barcode' in the UI."""
@@ -123,41 +124,32 @@ class DietController:
         self.recipe_cart = []
 
     def save_recipe(self, recipe_name: str, total_servings: float) -> Recipe:
-        """
-        Takes all items in the cart, calculates the recipe relationships, 
-        and saves them permanently to the database.
-        """
-        if not self.recipe_cart:
-            self._show_message("Cannot save: Recipe cart is empty!", error=True)
-            return None
-        if not recipe_name:
-            self._show_message("Cannot save: Recipe needs a name!", error=True)
-            return None
-        if total_servings <= 0:
-            self._show_message("Total servings must be greater than 0!", error=True)
-            return None
+        """Handles BOTH creating new recipes and updating existing ones."""
+        if not self.recipe_cart or not recipe_name or total_servings <= 0: return None
 
-        # 1. Create the parent Recipe record
-        new_recipe = Recipe(name=recipe_name, total_servings=total_servings)
-        self.db.add(new_recipe)
-        self.db.commit() # Commit now to generate the new_recipe.id
-        self.db.refresh(new_recipe)
+        # 1. Fetch existing recipe if editing, else create a new blank one
+        if self.editing_recipe_id:
+            recipe = self.db.query(Recipe).get(self.editing_recipe_id)
+            recipe.ingredients.clear() # <-- Beautiful ORM trick: Automatically deletes old associations
+        else:
+            recipe = Recipe()
+            self.db.add(recipe)
 
-        # 2. Loop through the cart and create the Association records
+        # 2. Update parent details
+        recipe.name = recipe_name
+        recipe.total_servings = total_servings
+        self.db.commit() # Commit to ensure the recipe has an ID
+
+        # 3. Attach the new items from the cart
         for item in self.recipe_cart:
-            recipe_ingredient = RecipeIngredient(
-                recipe_id=new_recipe.id,
+            recipe.ingredients.append(RecipeIngredient(
                 ingredient_id=item["ingredient"].id,
                 weight_grams=item["weight_grams"]
-            )
-            self.db.add(recipe_ingredient)
+            ))
 
-        # 3. Final commit and cleanup
         self.db.commit()
-        self.clear_cart()
-        
-        self._show_message(f"✅ Recipe '{recipe_name}' saved successfully!")
-        return new_recipe
+        self.cancel_edit() # Reset state
+        return recipe
     
     def get_all_recipes(self) -> list:
         """Fetches all saved recipes from the database."""
@@ -208,3 +200,27 @@ class DietController:
         ).limit(10).all()
         
         return results
+    
+    def remove_from_cart(self, index: int):
+        """Removes a specific item from the temporary cart."""
+        if 0 <= index < len(self.recipe_cart):
+            self.recipe_cart.pop(index)
+
+    def load_recipe_for_editing(self, recipe_id: int):
+        """Loads an existing recipe's ingredients into the active cart."""
+        self.clear_cart()
+        recipe = self.db.query(Recipe).get(recipe_id)
+        if not recipe: return
+        
+        for ri in recipe.ingredients:
+            ing = self.db.query(Ingredient).get(ri.ingredient_id)
+            if ing:
+                self.recipe_cart.append({"ingredient": ing, "weight_grams": ri.weight_grams})
+        
+        self.editing_recipe_id = recipe.id
+        return recipe
+
+    def cancel_edit(self):
+        """Aborts the edit process and clears the cart."""
+        self.clear_cart()
+        self.editing_recipe_id = None
