@@ -72,9 +72,9 @@ class UserPage(ft.Column):
         self.hip_input.value = str(metrics.hip_cm)
         
         if metrics.wake_up_time:
-            self.wake_input.value = metrics.wake_up_time.strftime("%H:%R")
+            self.wake_input.value = metrics.wake_up_time.strftime("%H:%M")
         if metrics.sleep_time:
-            self.sleep_input.value = metrics.sleep_time.strftime("%H:%R")
+            self.sleep_input.value = metrics.sleep_time.strftime("%H:%M")
             
         self.update_display_metrics()
 
