@@ -87,3 +87,24 @@ class HealthMath:
             "eating_window_hours": 8,
             "fasting_window_hours": 16
         }
+    
+    @staticmethod
+    def calculate_target_weight(current_weight: float, current_bf_pct: float, target_bf_pct: float) -> float:
+        """
+        Calculates the target body weight assuming 100% of lean mass is preserved.
+        Formula: Target Weight = Lean Mass / (1 - Target BF%)
+        """
+        if target_bf_pct >= 100 or current_bf_pct >= 100 or target_bf_pct <= 0:
+            return current_weight # Safety fallback
+
+        # Convert percentages to decimals
+        current_bf_decimal = current_bf_pct / 100.0
+        target_bf_decimal = target_bf_pct / 100.0
+
+        # Calculate current lean mass
+        lean_mass = current_weight * (1.0 - current_bf_decimal)
+
+        # Calculate what total weight would be at the target body fat percentage
+        target_weight = lean_mass / (1.0 - target_bf_decimal)
+
+        return round(target_weight, 1)
