@@ -1,4 +1,6 @@
 from sqlalchemy.orm import Session
+from sqlalchemy import or_
+
 from models.ingredient import Ingredient
 from models.recipe import Recipe, RecipeIngredient
 from services.nutrition_service import NutritionService
@@ -176,3 +178,20 @@ class DietController:
         
         self._show_message(f"✅ Saved custom food: {new_ingredient.name}")
         return new_ingredient
+    
+    def search_local_ingredients(self, search_term: str) -> list:
+        """Searches the local database for ingredients matching the name or barcode."""
+        if not search_term or len(search_term) < 2:
+            return []
+            
+        search_pattern = f"%{search_term}%"
+        
+        # Search both name and barcode columns, limit to 10 results to keep UI clean
+        results = self.db.query(Ingredient).filter(
+            or_(
+                Ingredient.name.ilike(search_pattern),
+                Ingredient.barcode.ilike(search_pattern)
+            )
+        ).limit(10).all()
+        
+        return results
