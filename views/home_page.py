@@ -33,13 +33,40 @@ class HomeDashboard(ft.Column):
 
         self.diary_list = ft.Column(spacing=10)
 
+        self.calorie_chart = ft.BarChart(
+            expand=True,
+            tooltip_bgcolor=ft.colors.with_opacity(0.8, ft.colors.GREY_900),
+            bottom_axis=ft.ChartAxis(labels=[]),
+            horizontal_grid_lines=ft.ChartGridLines(color=ft.colors.GREY_800, width=1, dash_pattern=[3, 3])
+        )
+        
+        self.weight_chart = ft.LineChart(
+            expand=True,
+            tooltip_bgcolor=ft.colors.with_opacity(0.8, ft.colors.GREY_900),
+            bottom_axis=ft.ChartAxis(labels=[]),
+            horizontal_grid_lines=ft.ChartGridLines(color=ft.colors.GREY_800, width=1, dash_pattern=[3, 3])
+        )
+
+        self.charts_section = ft.Row([
+            ft.Container(
+                content=ft.Column([ft.Text("7-Day Calorie Trend", weight=ft.FontWeight.BOLD), self.calorie_chart]),
+                bgcolor=ft.colors.SURFACE_VARIANT, padding=15, border_radius=10, expand=1, height=250
+            ),
+            ft.Container(
+                content=ft.Column([ft.Text("30-Day Weight Trend", weight=ft.FontWeight.BOLD), self.weight_chart]),
+                bgcolor=ft.colors.SURFACE_VARIANT, padding=15, border_radius=10, expand=1, height=250
+            )
+        ], spacing=20)
 
         # Build the layout using the dynamic components
         self.controls = [
             self._build_header(),
             self._build_primary_metrics(),
             self._build_macro_stars(),
-
+            
+            ft.Divider(height=30),
+            self.charts_section, # <-- ADDED CHARTS HERE
+            
             ft.Divider(height=30),
             ft.Text("Today's Diary", size=20, weight=ft.FontWeight.BOLD),
             self.diary_list
@@ -128,6 +155,54 @@ class HomeDashboard(ft.Column):
             self.fasting_times.value = f"Starts: {start}\nEnds: {end}"
         else:
             self.fasting_times.value = "Please set sleep time in profile."
+
+
+        # <-- NEW: Update Historical Charts -->
+        
+        # 1. 7-Day Calorie Bar Chart
+        weekly_cals = self.log_controller.get_weekly_calories()
+        bar_groups = []
+        x_labels = []
+        
+        for i, day_data in enumerate(weekly_cals):
+            # If they met their goal, color it green; if over, color it red/orange
+            bar_color = ft.colors.GREEN_400 if rmr_goal > 0 and day_data["kcal"] <= rmr_goal else ft.colors.ORANGE_400
+            if day_data["kcal"] == 0:
+                bar_color = ft.colors.GREY_700 # Gray out empty days
+                
+            bar_groups.append(
+                ft.BarChartGroup(x=i, bar_rods=[ft.BarChartRod(from_y=0, to_y=day_data["kcal"], width=15, color=bar_color, tooltip=f"{day_data['kcal']} kcal")])
+            )
+            # Label with the short day name (e.g., "Mon")
+            x_labels.append(ft.ChartAxisLabel(value=i, label=ft.Text(day_data["date"].strftime("%a"), size=10)))
+
+        self.calorie_chart.bar_groups = bar_groups
+        self.calorie_chart.bottom_axis.labels = x_labels
+        self.calorie_chart.max_y = max(rmr_goal * 1.2, max([d["kcal"] for d in weekly_cals] + [1000])) # Scale Y axis dynamically
+
+        # 2. 30-Day Weight Line Chart
+        monthly_weight = self.user_controller.get_monthly_weight()
+        data_points = []
+        w_labels = []
+        
+        if len(monthly_weight) > 0:
+            for i, record in enumerate(monthly_weight):
+                data_points.append(ft.LineChartDataPoint(x=i, y=record["weight"], tooltip=f"{record['weight']} kg"))
+                # Only show a few labels to avoid crowding the X-axis
+                if i == 0 or i == len(monthly_weight) - 1 or i % 5 == 0:
+                    w_labels.append(ft.ChartAxisLabel(value=i, label=ft.Text(record["date"].strftime("%b %d"), size=10)))
+
+            self.weight_chart.data_series = [
+                ft.LineChartData(data_points=data_points, stroke_width=3, color=ft.colors.BLUE_400, point=True)
+            ]
+            self.weight_chart.bottom_axis.labels = w_labels
+            
+            # Scale Y axis around the user's weight
+            weights = [d["weight"] for d in monthly_weight]
+            self.weight_chart.min_y = min(weights) - 2
+            self.weight_chart.max_y = max(weights) + 2
+        else:
+            self.weight_chart.data_series = [] # Clear if no data
 
         self.diary_list.controls.clear()
         detailed_logs = self.log_controller.get_today_entries_detailed()
