@@ -17,6 +17,7 @@ class BodyMetrics(Base):
     # Measurements
     height_cm: Mapped[float] = mapped_column(Float, default=170.0)
     weight_kg: Mapped[float] = mapped_column(Float, default=70.0)
+    target_body_fat_pct: Mapped[Optional[float]] = mapped_column(Float, default=15.0)
     neck_cm: Mapped[Optional[float]] = mapped_column(Float, default=35.0)
     waist_cm: Mapped[Optional[float]] = mapped_column(Float, default=80.0)
     hip_cm: Mapped[Optional[float]] = mapped_column(Float, default=0.0) 

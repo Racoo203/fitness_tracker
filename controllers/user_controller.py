@@ -38,25 +38,31 @@ class UserController:
         return metrics
 
     def get_calculated_goals(self) -> dict:
-        """Uses HealthMath to calculate RMR, Macros, BMI, BF%, and Fasting."""
+        """Uses HealthMath to calculate RMR, Macros, BMI, BF%, Fasting, and Goals."""
         metrics = self.get_latest_metrics()
         
         weight = metrics.weight_kg or 0.0
         height = metrics.height_cm or 0.0
         age = metrics.age or 30
         is_male = True if metrics.is_male is None else metrics.is_male
+        target_bf = metrics.target_body_fat_pct or 15.0 # <-- NEW
         
         bmi = HealthMath.calculate_bmi(weight, height)
         bmr = HealthMath.calculate_bmr(weight, height, age, is_male)
         rmr = HealthMath.calculate_rmr(bmr)
-        
-        # <-- NEW: Get Macro targets based on the generated RMR
         macros = HealthMath.calculate_macros(rmr) 
         
         bf = HealthMath.calculate_body_fat_navy(
             height, metrics.neck_cm or 0.0, metrics.waist_cm or 0.0, 
             metrics.hip_cm or 0.0, is_male
         )
+        
+        target_weight = HealthMath.calculate_target_weight(weight, bf, target_bf)
+        
+        # Find the highest weight ever recorded in the DB to use as the "Starting Point"
+        from sqlalchemy import func
+        start_weight_query = self.db.query(func.max(BodyMetrics.weight_kg)).scalar()
+        start_weight = start_weight_query if start_weight_query else weight
         
         fasting = None
         if metrics.sleep_time:
@@ -67,5 +73,8 @@ class UserController:
             "rmr_kcal": rmr,
             "macros": macros,
             "body_fat_pct": bf,
-            "fasting_window": fasting
+            "fasting_window": fasting,
+            "target_bf_pct": target_bf,
+            "target_weight": target_weight,
+            "start_weight": start_weight
         }
