@@ -84,7 +84,7 @@ class LogController:
         return macros
 
     def get_today_totals(self) -> dict:
-        """Sums up the macros for everything eaten today."""
+        """Sums up the macros and fetches daily habit statuses."""
         daily_log = self.get_or_create_today_log()
         entries = self.db.query(LogEntry).filter(LogEntry.daily_log_id == daily_log.id).all()
         
@@ -94,7 +94,16 @@ class LogController:
             for k in totals.keys():
                 totals[k] += entry_macros[k]
                 
-        return {k: round(v, 1) for k, v in totals.items()}
+        # <-- NEW: Include the habit states in the return dictionary
+        return {
+            "kcal": round(totals["kcal"], 1),
+            "protein": round(totals["protein"], 1),
+            "carbs": round(totals["carbs"], 1),
+            "fat": round(totals["fat"], 1),
+            "met_sleep": daily_log.met_sleep_goal,
+            "met_fasting": daily_log.met_fasting_goal,
+            "exercise_kcal": daily_log.exercise_kcal
+        }
 
     def get_today_entries_detailed(self) -> list:
         """Returns a formatted list of today's items for the Dashboard UI."""
@@ -145,3 +154,16 @@ class LogController:
             weekly_data.append({"date": current_date, "kcal": round(total_kcal, 0)})
             
         return weekly_data
+    
+    def update_daily_habits(self, sleep: bool = None, fasting: bool = None, exercise_add: float = None):
+        """Updates the boolean habit goals and appends exercise calories."""
+        daily_log = self.get_or_create_today_log()
+        
+        if sleep is not None:
+            daily_log.met_sleep_goal = sleep
+        if fasting is not None:
+            daily_log.met_fasting_goal = fasting
+        if exercise_add is not None:
+            daily_log.exercise_kcal += exercise_add
+            
+        self.db.commit()

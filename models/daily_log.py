@@ -1,5 +1,5 @@
 # models/daily_log.py
-from sqlalchemy import Date, ForeignKey, Float
+from sqlalchemy import Date, ForeignKey, Float, Boolean
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from datetime import date
 from typing import List, Optional
@@ -23,6 +23,10 @@ class DailyLog(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     log_date: Mapped[date] = mapped_column(Date, unique=True, default=date.today)
+    
+    met_sleep_goal: Mapped[bool] = mapped_column(Boolean, default=False)
+    met_fasting_goal: Mapped[bool] = mapped_column(Boolean, default=False)
+    exercise_kcal: Mapped[float] = mapped_column(Float, default=0.0)
     
     # One daily log has many entries
     entries: Mapped[List["LogEntry"]] = relationship(cascade="all, delete-orphan")
