@@ -1,4 +1,6 @@
 from sqlalchemy.orm import Session
+from sqlalchemy import or_
+
 from models.ingredient import Ingredient
 from models.recipe import Recipe, RecipeIngredient
 from services.nutrition_service import NutritionService
@@ -76,9 +78,22 @@ class DietController:
             self.add_page.show_scanned_ingredient(ingredient)
 
     def _prompt_manual_override(self, ingredient: Ingredient):
-        """Triggers a UI popup to let the user fill in missing nutritional data."""
+        """Triggers the UI popup to let the user fill in missing nutritional data."""
         print(f"Triggering manual override for: {ingredient.name} (Barcode: {ingredient.barcode})")
-        # In Flet, you would open an AlertDialog here with TextFields for the user to fill out.
+        
+        # <-- NEW: Automatically open the modal and pre-fill known data
+        if hasattr(self, 'add_page') and self.add_page:
+            # Pre-fill the barcode if they typed one
+            self.add_page.manual_barcode.value = ingredient.barcode if ingredient.barcode else ""
+            
+            # If we know the name, pre-fill it. Otherwise leave it blank.
+            if ingredient.name and ingredient.name != "Unknown Product":
+                self.add_page.manual_name.value = ingredient.name
+            else:
+                self.add_page.manual_name.value = ""
+                
+            # Trigger the modal to open
+            self.add_page.handle_manual_entry(None)
 
     def _show_message(self, message: str, error: bool = False):
         """Helper to show a snackbar notification in the Flet UI or print to console."""
@@ -176,3 +191,20 @@ class DietController:
         
         self._show_message(f"✅ Saved custom food: {new_ingredient.name}")
         return new_ingredient
+    
+    def search_local_ingredients(self, search_term: str) -> list:
+        """Searches the local database for ingredients matching the name or barcode."""
+        if not search_term or len(search_term) < 2:
+            return []
+            
+        search_pattern = f"%{search_term}%"
+        
+        # Search both name and barcode columns, limit to 10 results to keep UI clean
+        results = self.db.query(Ingredient).filter(
+            or_(
+                Ingredient.name.ilike(search_pattern),
+                Ingredient.barcode.ilike(search_pattern)
+            )
+        ).limit(10).all()
+        
+        return results
