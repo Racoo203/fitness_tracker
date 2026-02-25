@@ -12,12 +12,20 @@ class AddPage(ft.Column):
         self.active_mode = "log" # Can be "log" or "recipe"
 
         # --- 1. Shared Input Row (How to input data) ---
+        self.search_input = ft.TextField(
+            label="Search DB or Enter Barcode", 
+            width=300, 
+            on_change=self.handle_live_search,
+            hint_text="e.g., 'Tuna' or '76109...'"
+        )
         self.barcode_input = ft.TextField(label="Enter Barcode", width=250)
         self.search_btn = ft.ElevatedButton("Search", on_click=self.handle_manual_search)
         self.scan_btn = ft.IconButton(icon=ft.icons.CAMERA_ALT, icon_size=30, tooltip="Scan Barcode", on_click=self.diet_controller.handle_scan_button_click)
         self.manual_btn = ft.TextButton("Manual Entry", icon=ft.icons.EDIT, on_click=self.handle_manual_entry)
         
         self.input_row = ft.Row([self.barcode_input, self.search_btn, self.scan_btn, self.manual_btn], alignment=ft.MainAxisAlignment.CENTER)
+
+        self.live_search_results = ft.Column(spacing=2, visible=False)
 
         # --- Shared Result Display ---
         self.food_name_text = ft.Text("", size=20, weight=ft.FontWeight.BOLD)
@@ -27,11 +35,22 @@ class AddPage(ft.Column):
         # --- 2. Tab 1: Log Ingredient ---
         self.log_weight_input = ft.TextField(label="Amount Eaten (grams/ml)", width=200, keyboard_type=ft.KeyboardType.NUMBER)
         self.log_btn = ft.ElevatedButton("Log to Diary", icon=ft.icons.ADD_TASK, on_click=self.handle_log_click, bgcolor=ft.colors.GREEN_600, color=ft.colors.WHITE)
-        self.log_action_area = ft.Column([self.log_weight_input, self.log_btn], horizontal_alignment=ft.CrossAxisAlignment.CENTER, visible=False)
+        self.log_action_area = ft.Column([
+                self.log_weight_input, 
+                self.log_btn
+            ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, 
+            visible=False
+        )
         
         self.tab_log = ft.Tab(
             text="Log Ingredient",
-            content=ft.Column([ft.Divider(height=20), self.input_row, self.result_display, self.log_action_area], horizontal_alignment=ft.CrossAxisAlignment.CENTER)
+            content=ft.Column([
+                ft.Divider(height=20), 
+                self.input_row, 
+                self.live_search_results,
+                self.result_display, 
+                self.log_action_area
+            ], horizontal_alignment=ft.CrossAxisAlignment.CENTER)
         )
 
         # --- 3. Tab 2: Recipe Builder ---
@@ -47,9 +66,16 @@ class AddPage(ft.Column):
         self.tab_recipe = ft.Tab(
             text="Recipe Builder",
             content=ft.Column([
-                ft.Divider(height=20), self.input_row, self.result_display, self.recipe_action_area,
-                ft.Divider(), ft.Text("Cart:", weight=ft.FontWeight.BOLD), self.cart_list_ui,
-                ft.Row([self.recipe_name_input, self.recipe_servings_input]), self.save_recipe_btn
+                ft.Divider(height=20), 
+                self.input_row,
+                self.live_search_results,
+                self.result_display, 
+                self.recipe_action_area,
+                ft.Divider(), 
+                ft.Text("Cart:", weight=ft.FontWeight.BOLD), 
+                self.cart_list_ui,
+                ft.Row([self.recipe_name_input, self.recipe_servings_input]), 
+                self.save_recipe_btn
             ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, scroll=ft.ScrollMode.AUTO)
         )
 
@@ -104,9 +130,11 @@ class AddPage(ft.Column):
 
     def handle_manual_search(self, e):
         """Triggers barcode search from the text field."""
-        barcode = self.barcode_input.value.strip()
+        barcode = self.search_input.value.strip() # Changed from barcode_input
         if barcode:
             self.diet_controller.process_barcode(barcode)
+            self.search_input.value = ""
+            self.live_search_results.visible = False
 
     def handle_manual_entry(self, e):
         """Opens the Manual Entry pop-up modal."""
@@ -267,3 +295,47 @@ class AddPage(ft.Column):
         """A quick helper to show a message at the top of the recipes list."""
         self.saved_recipes_list.controls.insert(0, ft.Text(message, color=ft.colors.GREEN_400, weight=ft.FontWeight.BOLD))
         if self.page: self.update()
+
+    def handle_live_search(self, e):
+        """Fires every time the user types in the search box."""
+        query = self.search_input.value.strip()
+        
+        # Clear results if query is too short
+        if len(query) < 2:
+            self.live_search_results.controls.clear()
+            self.live_search_results.visible = False
+            self.page.update()
+            return
+
+        # Fetch matches from the local database
+        results = self.diet_controller.search_local_ingredients(query)
+        self.live_search_results.controls.clear()
+
+        if results:
+            for ing in results:
+                # Add a clickable tile for each matching ingredient
+                tile = ft.Container(
+                    content=ft.Text(f"{ing.name} ({ing.energy_kcal} kcal)"),
+                    padding=10,
+                    bgcolor=ft.colors.SURFACE_VARIANT,
+                    border_radius=5,
+                    width=400,
+                    on_click=lambda e, selected_ing=ing: self.handle_search_result_click(selected_ing),
+                    ink=True # Adds a nice ripple effect when clicked
+                )
+                self.live_search_results.controls.append(tile)
+            self.live_search_results.visible = True
+        else:
+            self.live_search_results.visible = False
+            
+        self.page.update()
+
+    def handle_search_result_click(self, ingredient):
+        """Handles what happens when a user clicks an item from the search results."""
+        # Clear and hide the search list
+        self.search_input.value = ""
+        self.live_search_results.controls.clear()
+        self.live_search_results.visible = False
+        
+        # Act exactly as if the user just scanned this item with the camera
+        self.show_scanned_ingredient(ingredient)
