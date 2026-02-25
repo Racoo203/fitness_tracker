@@ -1,5 +1,7 @@
+from datetime import date, datetime, timedelta
+
 from sqlalchemy.orm import Session
-from datetime import date, datetime
+
 from models.body_metrics import BodyMetrics
 from utils.health_math import HealthMath
 
@@ -78,3 +80,16 @@ class UserController:
             "target_weight": target_weight,
             "start_weight": start_weight
         }
+    
+    def get_monthly_weight(self) -> list:
+        """Returns weight tracking points for the last 30 days."""
+        today = date.today()
+        start_date = today - timedelta(days=29)
+        
+        # Fetch metrics ordered by date
+        metrics = self.db.query(BodyMetrics).filter(
+            BodyMetrics.record_date >= start_date,
+            BodyMetrics.weight_kg != None
+        ).order_by(BodyMetrics.record_date.asc()).all()
+        
+        return [{"date": m.record_date, "weight": m.weight_kg} for m in metrics]
