@@ -5,7 +5,7 @@
 # Python virtual environments & cache
 .venv/
 env/
-**/__pycache__/
+**/__pycache__
 *.pyc
 
 # Build files (from making your .exe)
